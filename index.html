@@ -17,7 +17,7 @@ body{color:#fff;font-family:-apple-system,"SF Pro Display","Helvetica Neue",sans
 .pill svg{width:24px;height:24px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .screen{flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding:0 18px 6px;min-height:0}
 #expr{color:#8e8e93;text-align:right;white-space:nowrap;font-size:28px;height:40px;line-height:40px;overflow:hidden}
-#disp{text-align:right;white-space:nowrap;font-size:88px;font-weight:400;line-height:104px;height:104px;overflow:hidden;letter-spacing:-1px}
+#disp{display:flex;justify-content:flex-end;white-space:nowrap;font-size:88px;font-weight:400;line-height:104px;height:104px;overflow:hidden;letter-spacing:-1px}#disp span{flex:none}#disp.clip{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 44px);mask-image:linear-gradient(to right,transparent 0,#000 44px)}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:10px 16px 18px}
 button{aspect-ratio:1;border-radius:50%;border:0;font-size:38px;font-weight:400;color:#fff;background:#333335;font-family:inherit;display:flex;align-items:center;justify-content:center;padding:0;transition:filter .05s}
 button:active{filter:brightness(1.6)}
@@ -52,11 +52,11 @@ const keys=[["back",BACK,"f"],["AC","AC","f"],["%","%","f"],["÷","÷","o"],
 ["1","1"],["2","2"],["3","3"],["+","+","o"],
 ["±",PM,""],["0","0"],[".","."],["=","=","o"]];
 const g=document.getElementById("g"),disp=document.getElementById("disp"),exprEl=document.getElementById("expr");
-const opBtns={};
+const opBtns={};let acBtn=null;
 keys.forEach(([k,label,cls])=>{
   const b=document.createElement("button");b.innerHTML=label;if(cls)b.className=cls;
   b.addEventListener("click",()=>{press(k);if(navigator.vibrate)navigator.vibrate(5)});
-  g.appendChild(b);if("÷×−+".includes(k))opBtns[k]=b;
+  g.appendChild(b);if("÷×−+".includes(k))opBtns[k]=b;if(k=="AC")acBtn=b;
 });
 
 let nums=[],ops=[],cur="0",fresh=true,force=null,exprText="",selOp=null;
@@ -71,10 +71,23 @@ function fit(el,max,min){
   el.style.fontSize=max+"px";
   let s=max;while(el.scrollWidth>el.clientWidth&&s>min){s-=2;el.style.fontSize=s+"px"}
 }
+function fitDisp(txt,max,min){
+  disp.innerHTML="";const sp=document.createElement("span");sp.textContent=txt;disp.appendChild(sp);
+  let z=max;disp.style.fontSize=z+"px";
+  while(sp.offsetWidth>disp.clientWidth&&z>min){z-=2;disp.style.fontSize=z+"px"}
+  disp.classList.toggle("clip",sp.offsetWidth>disp.clientWidth);
+}
 function show(){
-  disp.textContent=fmt(cur);fit(disp,88,36);
-  exprEl.textContent=exprText||buildExpr();fit(exprEl,28,16);
+  if(exprText){                       // 결과 화면: 위에 회색 수식, 아래에 결과
+    exprEl.textContent=exprText;fit(exprEl,28,16);
+    fitDisp(fmt(cur),88,36);
+  }else{                              // 입력 중: 수식 전체를 큰 글씨로
+    exprEl.textContent="";
+    const t=ops.length?buildExpr(fresh?undefined:cur):fmt(cur);
+    fitDisp(t,88,56);
+  }
   Object.entries(opBtns).forEach(([k,b])=>b.classList.toggle("sel",k===selOp));
+  if(acBtn)acBtn.textContent=(!exprText&&(ops.length>0||cur!=="0"||!fresh))?"C":"AC";
 }
 function reset(){nums=[];ops=[];cur="0";fresh=true;force=null;exprText="";selOp=null}
 function buildExpr(extra){
