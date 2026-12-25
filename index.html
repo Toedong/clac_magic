@@ -73,7 +73,7 @@ function fit(el,max,min){
 }
 function show(){
   disp.textContent=fmt(cur);fit(disp,88,36);
-  exprEl.textContent=exprText;fit(exprEl,28,16);
+  exprEl.textContent=exprText||buildExpr();fit(exprEl,28,16);
   Object.entries(opBtns).forEach(([k,b])=>b.classList.toggle("sel",k===selOp));
 }
 function reset(){nums=[];ops=[];cur="0";fresh=true;force=null;exprText="";selOp=null}
