@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="계산기">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Calculator</title>
+<style>
+*{touch-action:manipulation;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;background:#000;height:100%}
+body{color:#fff;font-family:-apple-system,"SF Pro Display","Helvetica Neue",sans-serif;display:flex;flex-direction:column;max-width:430px;margin:0 auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.top{display:flex;justify-content:space-between;padding:14px 16px 0}
+.pill{width:48px;height:48px;border-radius:50%;background:#1c1c1e;display:flex;align-items:center;justify-content:center}
+.pill svg{width:24px;height:24px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.screen{flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding:0 18px 6px;min-height:0}
+#expr{color:#8e8e93;text-align:right;white-space:nowrap;font-size:28px;height:40px;line-height:40px;overflow:hidden}
+#disp{text-align:right;white-space:nowrap;font-size:88px;font-weight:400;line-height:104px;height:104px;overflow:hidden;letter-spacing:-1px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:10px 16px 18px}
+button{aspect-ratio:1;border-radius:50%;border:0;font-size:38px;font-weight:400;color:#fff;background:#333335;font-family:inherit;display:flex;align-items:center;justify-content:center;padding:0;transition:filter .05s}
+button:active{filter:brightness(1.6)}
+button.f{background:#636366}
+button.o{background:#f19a38;font-size:46px}
+button.o.sel{background:#fff;color:#f19a38}
+button.z svg,button svg{width:34px;height:34px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+</style></head><body>
+<div class="top">
+  <div class="pill"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5h-4"/></svg></div>
+  <div class="pill"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2"/><rect x="8.5" y="5.5" width="7" height="3"/><path d="M9 12h.01M12 12h.01M15 12h.01M9 15h.01M12 15h.01M15 15h.01M9 18h.01M12 18h.01M15 18h.01" stroke-width="2.2"/></svg></div>
+</div>
+<div class="screen"><div id="expr"></div><div id="disp">0</div></div>
+<div class="grid" id="g"></div>
+<script>
+// ===== 설정 =====
+// null 이면 "=" 직전 기기의 현재 날짜/시간(MMDDHHMM)이 목표값이 됩니다.
+// 고정하려면 숫자로 지정: 예) 12251800  (12월 25일 18시 00분)
+const FIXED_TARGET = null;
+
+function getTarget(){
+  if(FIXED_TARGET) return FIXED_TARGET;
+  const d=new Date(), p=n=>String(n).padStart(2,"0");
+  return Number(p(d.getMonth()+1)+p(d.getDate())+p(d.getHours()%12||12)+p(d.getMinutes()));
+}
+
+const BACK='<svg viewBox="0 0 24 24"><path d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6-7z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/></svg>';
+const PM='<svg viewBox="0 0 28 28" style="width:38px;height:38px"><path d="M8 3.5v9M3.5 8h9" stroke-width="2.2"/><path d="M15.5 21h9" stroke-width="2.2"/><path d="M20.5 5L7.5 24" stroke-width="2"/></svg>';
+const keys=[["back",BACK,"f"],["AC","AC","f"],["%","%","f"],["÷","÷","o"],
+["7","7"],["8","8"],["9","9"],["×","×","o"],
+["4","4"],["5","5"],["6","6"],["−","−","o"],
+["1","1"],["2","2"],["3","3"],["+","+","o"],
+["±",PM,""],["0","0"],[".","."],["=","=","o"]];
+const g=document.getElementById("g"),disp=document.getElementById("disp"),exprEl=document.getElementById("expr");
+const opBtns={};
+keys.forEach(([k,label,cls])=>{
+  const b=document.createElement("button");b.innerHTML=label;if(cls)b.className=cls;
+  b.addEventListener("click",()=>{press(k);if(navigator.vibrate)navigator.vibrate(5)});
+  g.appendChild(b);if("÷×−+".includes(k))opBtns[k]=b;
+});
+
+let nums=[],ops=[],cur="0",fresh=true,force=null,exprText="",selOp=null;
+
+function fmt(s){
+  if(s==="Error"||s.includes("e"))return s;
+  let [i,d]=s.split(".");let neg=i.startsWith("-");if(neg)i=i.slice(1);
+  i=i.replace(/\B(?=(\d{3})+(?!\d))/g,",");
+  return (neg?"-":"")+i+(d!==undefined?"."+d:"");
+}
+function fit(el,max,min){
+  el.style.fontSize=max+"px";
+  let s=max;while(el.scrollWidth>el.clientWidth&&s>min){s-=2;el.style.fontSize=s+"px"}
+}
+function show(){
+  disp.textContent=fmt(cur);fit(disp,88,36);
+  exprEl.textContent=exprText;fit(exprEl,28,16);
+  Object.entries(opBtns).forEach(([k,b])=>b.classList.toggle("sel",k===selOp));
+}
+function reset(){nums=[];ops=[];cur="0";fresh=true;force=null;exprText="";selOp=null}
+function buildExpr(extra){
+  let s="";nums.forEach((n,i)=>{s+=fmt(String(n))+(ops[i]||"")});
+  return s+(extra!==undefined?fmt(String(extra)):"");
+}
+
+function press(k){
+  if(k=="AC"){reset();return show()}
+  if(k=="back"){
+    if(force){if(force.i>0){force.i--;cur=force.d.slice(0,force.i)||"0";if(force.i==0)fresh=true}return show()}
+    if(!fresh&&cur.length>1&&!(cur.length==2&&cur[0]=="-"))cur=cur.slice(0,-1);else if(!fresh)cur="0";
+    return show();
+  }
+  if(/^\d$/.test(k)){
+    if(exprText&&!ops.length){reset()}   // 결과가 나온 뒤 새 입력
+    exprText="";selOp=null;
+    if(force){
+      if(force.i<force.d.length){cur=force.d.slice(0,force.i+1);force.i++;fresh=false}
+      return show();
+    }
+    if(fresh){cur=k;fresh=false}
+    else if(cur.replace(/[-.]/g,"").length<9)cur=cur=="0"?k:cur+k;
+    return show();
+  }
+  if(k=="."){exprText="";if(fresh){cur="0.";fresh=false}else if(!cur.includes("."))cur+=".";return show()}
+  if(k=="±"){cur=String(-Number(cur));return show()}
+  if(k=="%"){cur=String(Number(cur)/100);return show()}
+  if("÷×−+".includes(k)){
+    if(force)return;
+    exprText="";
+    if(fresh&&ops.length){ops[ops.length-1]=k;selOp=k;return show()}
+    nums.push(Number(cur));ops.push(k);fresh=true;selOp=k;
+    // 트리거: A × B + C + 가 입력된 순간
+    if(ops.join("")=="×++"){
+      const T=getTarget();
+      const D=T-(nums[0]*nums[1]+nums[2]);
+      if(D>0&&D<1e9)force={d:String(D),i:0,T:T};
+    }
+    return show();
+  }
+  if(k=="="){
+    selOp=null;
+    if(!ops.length){return show()}
+    if(force){
+      const D=Number(force.d);
+      exprText=buildExpr(D);
+      cur=String(force.T);
+    }else{
+      nums.push(Number(cur));
+      exprText=buildExpr().replace(/$/,"")||"";
+      const raw=nums.map((n,i)=>n+(ops[i]||"")).join("").replace(/×/g,"*").replace(/÷/g,"/").replace(/−/g,"-");
+      try{const r=Function("return "+raw)();cur=isFinite(r)?String(parseFloat(r.toPrecision(12))):"Error"}catch(e){cur="Error"}
+    }
+    nums=[];ops=[];force=null;fresh=true;
+    show();
+  }
+}
+show();
+</script></body></html>
